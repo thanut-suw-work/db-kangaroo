@@ -447,56 +447,61 @@ export function AppShell(): JSX.Element {
               ? "grid-rows-[minmax(280px,1fr)]"
               : activeView === "Easy Query"
                 ? isEasyQueryBuilderCollapsed
-                  ? "grid-rows-[84px_minmax(0,1fr)]"
+                  ? "grid-rows-[96px_minmax(0,1fr)]"
                   : "grid-rows-[minmax(0,40%)_minmax(0,1fr)]"
                 : "grid-rows-[minmax(280px,1fr)_220px]",
           )}
         >
-          <div className="min-h-0 bg-surface p-5">
+          <div
+            className={cn(
+              "min-h-0 bg-surface p-5",
+              activeView !== "Connections" && "border-b border-border",
+            )}
+          >
             <div
               className={cn(
-                "flex flex-col overflow-hidden rounded-md border border-border bg-white",
-                activeView === "Easy Query"
-                  ? isEasyQueryBuilderCollapsed
-                    ? "h-auto"
-                    : "h-full min-h-0"
-                  : "h-full min-h-[280px]",
+                "flex h-full flex-col overflow-hidden rounded-md border border-border bg-white",
+                activeView === "Easy Query" ? "min-h-0" : "min-h-[280px]",
               )}
             >
-              {activeView === "Easy Query" ? (
-                <button
-                  type="button"
-                  aria-label={
-                    isEasyQueryBuilderCollapsed ? "Expand SQL builder" : "Collapse SQL builder"
-                  }
-                  aria-expanded={!isEasyQueryBuilderCollapsed}
-                  onClick={() => setIsEasyQueryBuilderCollapsed((isCollapsed) => !isCollapsed)}
-                  className="flex h-11 w-full items-center gap-2 px-4 text-left hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                >
-                  <ChevronRight
-                    className={cn(
-                      "size-4 shrink-0 text-muted-foreground transition-transform",
-                      !isEasyQueryBuilderCollapsed && "rotate-90",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">SQL builder</p>
-                    {isEasyQueryBuilderCollapsed ? (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {selectedTable
-                          ? `${selectedTable.schema}.${selectedTable.name} · limit ${easyQueryLimit}`
-                          : "No table selected"}
-                      </p>
-                    ) : null}
-                  </div>
-                </button>
-              ) : (
-                <div className="flex h-11 items-center gap-2 border-b border-border px-4">
-                  <Terminal className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span className="text-sm font-medium">{panelTitle}</span>
-                </div>
-              )}
+              <div className="flex h-11 items-center gap-2 border-b border-border px-4">
+                {activeView === "Easy Query" ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={
+                        isEasyQueryBuilderCollapsed ? "Expand SQL builder" : "Collapse SQL builder"
+                      }
+                      aria-expanded={!isEasyQueryBuilderCollapsed}
+                      onClick={() => setIsEasyQueryBuilderCollapsed((isCollapsed) => !isCollapsed)}
+                      className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-accent"
+                    >
+                      <ChevronRight
+                        className={cn(
+                          "size-4 text-muted-foreground transition-transform",
+                          !isEasyQueryBuilderCollapsed && "rotate-90",
+                        )}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">SQL builder</p>
+                      {isEasyQueryBuilderCollapsed ? (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {selectedTable
+                            ? `${selectedTable.schema}.${selectedTable.name} · limit ${easyQueryLimit}`
+                            : "No table selected"}
+                        </p>
+                      ) : null}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Terminal className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <span className="text-sm font-medium">{panelTitle}</span>
+                  </>
+                )}
+              </div>
               {activeView === "Connections" ? (
                 <div className="flex min-h-0 flex-1 flex-col p-4">
                   <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
@@ -699,8 +704,8 @@ export function AppShell(): JSX.Element {
                   ) : null}
                 </div>
               ) : activeView === "Easy Query" ? (
-                !isEasyQueryBuilderCollapsed ? (
-                  <div className="min-h-0 flex-1 overflow-hidden">
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  {!isEasyQueryBuilderCollapsed ? (
                     <div className="grid h-full min-h-0 gap-3 overflow-auto p-4 lg:grid-cols-[minmax(280px,380px)_1fr]">
                       <div className="grid content-start gap-3 sm:grid-cols-[1fr_96px_auto] lg:grid-cols-1">
                         <label className="block space-y-1">
@@ -787,8 +792,8 @@ export function AppShell(): JSX.Element {
                         ) : null}
                       </div>
                     </div>
-                  </div>
-                ) : null
+                  ) : null}
+                </div>
               ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-center">
                   <div>
@@ -810,7 +815,10 @@ export function AppShell(): JSX.Element {
 
           {activeView !== "Connections" ? (
             <div
-              className={cn("min-w-0 p-5", activeView === "Easy Query" ? "bg-surface" : "bg-white")}
+              className={cn(
+                "min-w-0 p-5",
+                activeView === "Easy Query" ? "bg-surface" : "bg-white",
+              )}
             >
               <div
                 className={cn(
@@ -828,45 +836,39 @@ export function AppShell(): JSX.Element {
                 </div>
                 <div className="min-h-0 min-w-0 flex-1 overflow-auto">
                   {activeView === "Easy Query" && easyQueryResult ? (
-                    easyQueryTotalRows === 0 ? (
-                      <div className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">
-                        No rows returned for this preview.
-                      </div>
-                    ) : (
-                      <table className="w-max min-w-full border-collapse text-left text-xs">
-                        <thead className="sticky top-0 z-10 bg-muted shadow-sm">
-                          <tr>
-                            {easyQueryResult.columns.map((column) => (
-                              <th
-                                key={column}
-                                className="min-w-40 whitespace-nowrap border-b border-r border-border px-3 py-2 font-semibold"
-                              >
-                                {column}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {paginatedEasyQueryRows.map((row, rowIndex) => {
-                            const absoluteRowIndex = easyQueryStartIndex + rowIndex;
+                    <table className="w-max min-w-full border-collapse text-left text-xs">
+                      <thead className="sticky top-0 z-10 bg-muted shadow-sm">
+                        <tr>
+                          {easyQueryResult.columns.map((column) => (
+                            <th
+                              key={column}
+                              className="min-w-40 whitespace-nowrap border-b border-r border-border px-3 py-2 font-semibold"
+                            >
+                              {column}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedEasyQueryRows.map((row, rowIndex) => {
+                          const absoluteRowIndex = easyQueryStartIndex + rowIndex;
 
-                            return (
-                              <tr key={absoluteRowIndex} className="odd:bg-white even:bg-muted/30">
-                                {easyQueryResult.columns.map((column) => (
-                                  <td
-                                    key={`${absoluteRowIndex}.${column}`}
-                                    className="min-w-40 max-w-[320px] truncate whitespace-nowrap border-b border-r border-border px-3 py-2"
-                                    title={formatCellValue(row[column])}
-                                  >
-                                    {formatCellValue(row[column])}
-                                  </td>
-                                ))}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    )
+                          return (
+                            <tr key={absoluteRowIndex} className="odd:bg-white even:bg-muted/30">
+                              {easyQueryResult.columns.map((column) => (
+                                <td
+                                  key={`${absoluteRowIndex}.${column}`}
+                                  className="min-w-40 max-w-[320px] truncate whitespace-nowrap border-b border-r border-border px-3 py-2"
+                                  title={formatCellValue(row[column])}
+                                >
+                                  {formatCellValue(row[column])}
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   ) : (
                     <div className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">
                       {activeView === "Easy Query" && easyQueryResult?.sql
