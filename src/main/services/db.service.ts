@@ -7,8 +7,14 @@ import type {
   DbConnectionTestResult,
   DbEasyQueryRequest,
   DbEasyQueryResult,
+  DbExecuteQueryRequest,
+  DbExecuteQueryResult,
   DbTable,
 } from "../../shared/contracts/app";
+import {
+  assertSingleAllowedStatement,
+  type SqlStatementKind,
+} from "../../shared/sql/sql-statement-guard";
 
 type TableRow = {
   table_schema: string;
@@ -29,6 +35,8 @@ type ColumnRow = {
 type VersionRow = {
   server_version: string;
 };
+
+const MAX_SELECT_ROWS = 500;
 
 export class DbService {
   public async testConnection(config: DbConnectionConfig): Promise<DbConnectionTestResult> {
@@ -133,6 +141,67 @@ export class DbService {
       };
     } finally {
       await client.end();
+    }
+  }
+
+  public async executeQuery(
+    config: DbConnectionConfig,
+    request: DbExecuteQueryRequest,
+  ): Promise<DbExecuteQueryResult> {
+    const sql = request.sql;
+    const statementKind = assertSingleAllowedStatement(sql);
+    const client = this.createClient(config);
+
+    try {
+      await client.connect();
+
+      if (statementKind === "SELECT") {
+        return this.executeSelectQuery(client, sql);
+      }
+
+      return this.executeCommandQuery(client, sql);
+    } finally {
+      await client.end();
+    }
+  }
+
+  private async executeSelectQuery(
+    client: Client,
+    sql: string,
+  ): Promise<DbExecuteQueryResult> {
+    const result = await client.query<Record<string, unknown>>(sql);
+    const rowCount = result.rows.length;
+    const truncated = rowCount > MAX_SELECT_ROWS;
+
+    return {
+      kind: "rows",
+      columns: result.fields.map((field) => field.name),
+      rows: truncated ? result.rows.slice(0, MAX_SELECT_ROWS) : result.rows,
+      sql,
+      rowCount,
+      truncated,
+    };
+  }
+
+  private async executeCommandQuery(
+    client: Client,
+    sql: string,
+  ): Promise<DbExecuteQueryResult> {
+    const result = await client.query(sql);
+
+    return {
+      kind: "command",
+      sql,
+      rowCount: result.rowCount ?? 0,
+      commandTag: result.command ?? "",
+    };
+  }
+
+  public getStatementKindForLogging(sql: string): SqlStatementKind | "rejected" {
+    try {
+      return assertSingleAllowedStatement(sql);
+    } catch {
+      return "rejected";
     }
   }
 

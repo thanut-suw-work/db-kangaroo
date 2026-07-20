@@ -81,6 +81,12 @@ Status transitions allowed during implementation:
 - `Ready → In Progress` when user explicitly asks to implement
 - `In Progress → Implemented` only after all acceptance criteria pass and validation succeeds
 
+## E2E testing rule
+
+Every new workspace view (sidebar tab) must have a `test.describe` block in `tests/e2e/smoke.spec.ts` covering: tab locked without connection, tab unlocked after connecting, navigation renders primary UI elements, and key interactive controls are visible. E2e tests assert renderer state only — no real database.
+
+Use shared launch helpers in `tests/e2e/electron-helpers.ts` (`launchElectronApp`, `getAppWindow`) — do not call `electron.launch` / `firstWindow` directly. See `ai/conventions/testing.md` → **Electron e2e infrastructure** for known launch failures and fixes.
+
 ## IPC contract rule
 
 All new IPC channels must be added to `IpcChannelSchema` in `src/shared/contracts/app.ts`, included in `allowedIpcChannels`, validated with Zod on both sides of the bridge, and covered by at least one unit test in `tests/unit/`.

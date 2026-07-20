@@ -36,7 +36,7 @@ export function createMainWindow(): BrowserWindow {
     void window.loadFile(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
   }
 
-  if (!app.isPackaged) {
+  if (!app.isPackaged && process.env.PWTEST_SKIP_DEVTOOLS !== "1") {
     window.webContents.openDevTools({ mode: "detach" });
   }
 

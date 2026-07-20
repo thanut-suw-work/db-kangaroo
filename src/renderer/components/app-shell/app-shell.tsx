@@ -2,6 +2,7 @@ import {
   Activity,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Columns3,
   Database,
   FileClock,
@@ -21,12 +22,15 @@ import type {
   DbBrowseResult,
   DbConnectionConfig,
   DbEasyQueryResult,
+  DbExecuteQueryResult,
   DbTable,
   SavedConnection,
 } from "../../../shared/contracts/app";
+import { isSelectWithoutLimit } from "../../../shared/sql/sql-statement-guard";
 import { cn } from "../../lib/utils";
+import { MonacoSqlEditor } from "../sql-editor/monaco-sql-editor";
 
-type WorkspaceView = "Connections" | "Explorer" | "Easy Query" | "History";
+type WorkspaceView = "Connections" | "Explorer" | "Easy Query" | "SQL Editor" | "History";
 type ConnectionFeedback = {
   tone: "success" | "warning";
   message: string;
@@ -42,10 +46,13 @@ const defaultProfile: DbConnectionConfig = {
   sslMode: "prefer",
 };
 
+const defaultSqlEditorText = 'select * from "public"."users" limit 10;';
+
 const sidebarItems = [
   { label: "Connections", icon: Database },
   { label: "Explorer", icon: FolderTree },
   { label: "Easy Query", icon: Play },
+  { label: "SQL Editor", icon: Code2 },
   { label: "History", icon: FileClock },
 ] satisfies Array<{ label: WorkspaceView; icon: typeof Database }>;
 
@@ -58,7 +65,7 @@ const workspaceCopy: Record<
     description: "Create and select a PostgreSQL connection before browsing or querying.",
     panelTitle: "Saved connections",
     panelBody: "No connections yet",
-    resultBody: "Select a connection to unlock Explorer, Easy Query, and History.",
+    resultBody: "Select a connection to unlock Explorer, Easy Query, SQL Editor, and History.",
   },
   Explorer: {
     title: "Schema explorer",
@@ -73,6 +80,13 @@ const workspaceCopy: Record<
     panelTitle: "Table preview builder",
     panelBody: "Select a table",
     resultBody: "Query results appear here after you run a preview.",
+  },
+  "SQL Editor": {
+    title: "SQL Editor",
+    description: "Write and execute custom SQL against the active connection.",
+    panelTitle: "SQL input",
+    panelBody: "SQL editor",
+    resultBody: "Query results or command feedback appear here after you run SQL.",
   },
   History: {
     title: "Query history",
@@ -105,6 +119,12 @@ export function AppShell(): JSX.Element {
   const [easyQueryError, setEasyQueryError] = useState<string | null>(null);
   const [isRunningEasyQuery, setIsRunningEasyQuery] = useState(false);
   const [isEasyQueryBuilderCollapsed, setIsEasyQueryBuilderCollapsed] = useState(false);
+  const [sqlEditorText, setSqlEditorText] = useState(defaultSqlEditorText);
+  const [sqlEditorResult, setSqlEditorResult] = useState<DbExecuteQueryResult | null>(null);
+  const [sqlEditorPage, setSqlEditorPage] = useState(1);
+  const [sqlEditorPageSize, setSqlEditorPageSize] = useState(25);
+  const [sqlEditorError, setSqlEditorError] = useState<string | null>(null);
+  const [isRunningSqlEditor, setIsRunningSqlEditor] = useState(false);
 
   const activeCopy = workspaceCopy[activeView];
   const profileSummary = (profile: DbConnectionConfig): string =>
@@ -130,6 +150,15 @@ export function AppShell(): JSX.Element {
   const easyQueryStartIndex = (clampedEasyQueryPage - 1) * easyQueryPageSize;
   const easyQueryEndIndex = Math.min(easyQueryStartIndex + easyQueryPageSize, easyQueryTotalRows);
   const paginatedEasyQueryRows = easyQueryRows.slice(easyQueryStartIndex, easyQueryEndIndex);
+  const sqlEditorRows = sqlEditorResult?.kind === "rows" ? sqlEditorResult.rows : [];
+  const sqlEditorTotalRows = sqlEditorRows.length;
+  const sqlEditorTotalPages = Math.max(1, Math.ceil(sqlEditorTotalRows / sqlEditorPageSize));
+  const clampedSqlEditorPage = Math.min(sqlEditorPage, sqlEditorTotalPages);
+  const sqlEditorStartIndex = (clampedSqlEditorPage - 1) * sqlEditorPageSize;
+  const sqlEditorEndIndex = Math.min(sqlEditorStartIndex + sqlEditorPageSize, sqlEditorTotalRows);
+  const paginatedSqlEditorRows = sqlEditorRows.slice(sqlEditorStartIndex, sqlEditorEndIndex);
+  const showSqlEditorLimitWarning = isSelectWithoutLimit(sqlEditorText);
+  const isQueryResultsView = activeView === "Easy Query" || activeView === "SQL Editor";
 
   useEffect(() => {
     setBridgeReady(typeof window.dbBrowser !== "undefined");
@@ -148,6 +177,10 @@ export function AppShell(): JSX.Element {
   useEffect(() => {
     setEasyQueryPage((currentPage) => Math.min(currentPage, easyQueryTotalPages));
   }, [easyQueryTotalPages]);
+
+  useEffect(() => {
+    setSqlEditorPage((currentPage) => Math.min(currentPage, sqlEditorTotalPages));
+  }, [sqlEditorTotalPages]);
 
   const updateProfileDraft = (field: keyof DbConnectionConfig, value: string): void => {
     setProfileDraft((currentDraft) => ({
@@ -369,6 +402,29 @@ export function AppShell(): JSX.Element {
     }
   };
 
+  const runSqlEditor = async (): Promise<void> => {
+    if (!connectedProfile) {
+      setSqlEditorError("Connect a profile before running SQL.");
+      return;
+    }
+
+    setIsRunningSqlEditor(true);
+    setSqlEditorError(null);
+
+    try {
+      const result = await window.dbBrowser.db.executeQuery(connectedProfile, {
+        sql: sqlEditorText,
+      });
+      setSqlEditorResult(result);
+      setSqlEditorPage(1);
+    } catch (error) {
+      setSqlEditorResult(null);
+      setSqlEditorError(errorMessageFrom(error));
+    } finally {
+      setIsRunningSqlEditor(false);
+    }
+  };
+
   return (
     <div className="grid min-h-screen grid-cols-[280px_1fr] bg-background text-foreground">
       <aside className="border-r border-border bg-white">
@@ -449,7 +505,9 @@ export function AppShell(): JSX.Element {
                 ? isEasyQueryBuilderCollapsed
                   ? "grid-rows-[96px_minmax(0,1fr)]"
                   : "grid-rows-[minmax(0,40%)_minmax(0,1fr)]"
-                : "grid-rows-[minmax(280px,1fr)_220px]",
+                : activeView === "SQL Editor"
+                  ? "grid-rows-[minmax(0,40%)_minmax(0,1fr)]"
+                  : "grid-rows-[minmax(280px,1fr)_220px]",
           )}
         >
           <div
@@ -461,7 +519,9 @@ export function AppShell(): JSX.Element {
             <div
               className={cn(
                 "flex h-full flex-col overflow-hidden rounded-md border border-border bg-white",
-                activeView === "Easy Query" ? "min-h-0" : "min-h-[280px]",
+                activeView === "Easy Query" || activeView === "SQL Editor"
+                  ? "min-h-0"
+                  : "min-h-[280px]",
               )}
             >
               <div className="flex h-11 items-center gap-2 border-b border-border px-4">
@@ -494,6 +554,11 @@ export function AppShell(): JSX.Element {
                         </p>
                       ) : null}
                     </div>
+                  </>
+                ) : activeView === "SQL Editor" ? (
+                  <>
+                    <Code2 className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <span className="text-sm font-medium">SQL editor</span>
                   </>
                 ) : (
                   <>
@@ -589,7 +654,7 @@ export function AppShell(): JSX.Element {
                         <p className="text-sm font-medium">No connections yet</p>
                         <p className="mt-2 max-w-sm text-sm text-muted-foreground">
                           Create a connection profile, then select it to enable Explorer, Easy
-                          Query, and History.
+                          Query, SQL Editor, and History.
                         </p>
                       </div>
                     </div>
@@ -794,6 +859,56 @@ export function AppShell(): JSX.Element {
                     </div>
                   ) : null}
                 </div>
+              ) : activeView === "SQL Editor" ? (
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">SQL statement</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Run one `SELECT`, `INSERT`, `UPDATE`, or `DELETE` statement at a time.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!connectedProfile || isRunningSqlEditor}
+                      onClick={() => {
+                        void runSqlEditor();
+                      }}
+                      className="flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Play className="size-4" aria-hidden="true" />
+                      {isRunningSqlEditor ? "Running" : "Run"}
+                    </button>
+                  </div>
+
+                  {showSqlEditorLimitWarning ? (
+                    <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                      This `SELECT` has no `LIMIT`. Results are capped at 500 rows on the
+                      server.
+                    </p>
+                  ) : null}
+
+                  {!connectedProfile ? (
+                    <p className="mb-3 text-xs text-amber-700">
+                      Connect a profile before running SQL.
+                    </p>
+                  ) : null}
+
+                  {sqlEditorError ? (
+                    <p className="mb-3 text-xs text-amber-700">{sqlEditorError}</p>
+                  ) : null}
+
+                  <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border">
+                    <MonacoSqlEditor
+                      value={sqlEditorText}
+                      onChange={setSqlEditorText}
+                      onRun={() => {
+                        void runSqlEditor();
+                      }}
+                      placeholder={defaultSqlEditorText}
+                    />
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-center">
                   <div>
@@ -817,20 +932,26 @@ export function AppShell(): JSX.Element {
             <div
               className={cn(
                 "min-w-0 p-5",
-                activeView === "Easy Query" ? "bg-surface" : "bg-white",
+                isQueryResultsView ? "bg-surface" : "bg-white",
               )}
             >
               <div
                 className={cn(
                   "flex h-full min-h-0 min-w-0 flex-col rounded-md border bg-white",
-                  activeView === "Easy Query" ? "border-primary/40 shadow-sm" : "border-border",
+                  isQueryResultsView ? "border-primary/40 shadow-sm" : "border-border",
                 )}
               >
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-4 text-sm font-medium">
-                  <span>{activeView === "Easy Query" ? "Query results" : "Results"}</span>
+                  <span>{activeView === "Easy Query" || activeView === "SQL Editor" ? "Query results" : "Results"}</span>
                   {activeView === "Easy Query" && easyQueryResult ? (
                     <span className="font-mono text-xs font-normal text-muted-foreground">
                       {easyQueryTotalRows} rows
+                    </span>
+                  ) : null}
+                  {activeView === "SQL Editor" && sqlEditorResult?.kind === "rows" ? (
+                    <span className="font-mono text-xs font-normal text-muted-foreground">
+                      {sqlEditorResult.rowCount} rows
+                      {sqlEditorResult.truncated ? " (truncated to 500)" : ""}
                     </span>
                   ) : null}
                 </div>
@@ -869,11 +990,58 @@ export function AppShell(): JSX.Element {
                         })}
                       </tbody>
                     </table>
+                  ) : activeView === "SQL Editor" && sqlEditorResult?.kind === "rows" ? (
+                    <table className="w-max min-w-full border-collapse text-left text-xs">
+                      <thead className="sticky top-0 z-10 bg-muted shadow-sm">
+                        <tr>
+                          {sqlEditorResult.columns.map((column) => (
+                            <th
+                              key={column}
+                              className="min-w-40 whitespace-nowrap border-b border-r border-border px-3 py-2 font-semibold"
+                            >
+                              {column}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedSqlEditorRows.map((row, rowIndex) => {
+                          const absoluteRowIndex = sqlEditorStartIndex + rowIndex;
+
+                          return (
+                            <tr key={absoluteRowIndex} className="odd:bg-white even:bg-muted/30">
+                              {sqlEditorResult.columns.map((column) => (
+                                <td
+                                  key={`${absoluteRowIndex}.${column}`}
+                                  className="min-w-40 max-w-[320px] truncate whitespace-nowrap border-b border-r border-border px-3 py-2"
+                                  title={formatCellValue(row[column])}
+                                >
+                                  {formatCellValue(row[column])}
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  ) : activeView === "SQL Editor" && sqlEditorResult?.kind === "command" ? (
+                    <div className="flex h-full items-center justify-center p-6">
+                      <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                        <p className="font-medium">Statement executed successfully.</p>
+                        <p className="mt-2 font-mono text-xs">{sqlEditorResult.commandTag}</p>
+                        <p className="mt-2 text-xs">
+                          {sqlEditorResult.rowCount} row
+                          {sqlEditorResult.rowCount === 1 ? "" : "s"} affected
+                        </p>
+                      </div>
+                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">
                       {activeView === "Easy Query" && easyQueryResult?.sql
                         ? easyQueryResult.sql
-                        : activeCopy.resultBody}
+                        : activeView === "SQL Editor" && sqlEditorResult?.sql
+                          ? sqlEditorResult.sql
+                          : activeCopy.resultBody}
                     </div>
                   )}
                 </div>
@@ -919,6 +1087,57 @@ export function AppShell(): JSX.Element {
                           type="button"
                           disabled={clampedEasyQueryPage >= easyQueryTotalPages}
                           onClick={() => setEasyQueryPage((currentPage) => currentPage + 1)}
+                          className="flex size-8 items-center justify-center rounded-md border border-border bg-white hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+                          aria-label="Next page"
+                        >
+                          <ChevronRight className="size-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+                {activeView === "SQL Editor" && sqlEditorResult?.kind === "rows" ? (
+                  <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-t border-border px-4 text-xs">
+                    <span className="text-muted-foreground">
+                      {sqlEditorTotalRows > 0
+                        ? `${sqlEditorStartIndex + 1}-${sqlEditorEndIndex} of ${sqlEditorTotalRows}`
+                        : "0 rows"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-2 text-muted-foreground">
+                        Rows
+                        <select
+                          value={sqlEditorPageSize}
+                          onChange={(event) => {
+                            setSqlEditorPageSize(Number.parseInt(event.target.value, 10));
+                            setSqlEditorPage(1);
+                          }}
+                          className="h-8 rounded-sm border border-border bg-white px-2 text-xs text-foreground outline-none focus:border-primary"
+                        >
+                          {[10, 25, 50, 100].map((pageSize) => (
+                            <option key={pageSize} value={pageSize}>
+                              {pageSize}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={clampedSqlEditorPage <= 1}
+                          onClick={() => setSqlEditorPage((currentPage) => currentPage - 1)}
+                          className="flex size-8 items-center justify-center rounded-md border border-border bg-white hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+                          aria-label="Previous page"
+                        >
+                          <ChevronLeft className="size-4" aria-hidden="true" />
+                        </button>
+                        <span className="min-w-20 text-center font-mono text-muted-foreground">
+                          {clampedSqlEditorPage} / {sqlEditorTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={clampedSqlEditorPage >= sqlEditorTotalPages}
+                          onClick={() => setSqlEditorPage((currentPage) => currentPage + 1)}
                           className="flex size-8 items-center justify-center rounded-md border border-border bg-white hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
                           aria-label="Next page"
                         >

@@ -20,6 +20,7 @@ describe("app IPC contract", () => {
       "db:testConnection",
       "db:browse",
       "db:easyQuery",
+      "db:executeQuery",
       "connections:list",
       "connections:create",
       "connections:update",

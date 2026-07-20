@@ -95,11 +95,45 @@ export const DbEasyQueryResultSchema = z.object({
 
 export type DbEasyQueryResult = z.infer<typeof DbEasyQueryResultSchema>;
 
+export const DbExecuteQueryRequestSchema = z.object({
+  sql: z.string().trim().min(1).max(102_400),
+});
+
+export type DbExecuteQueryRequest = z.infer<typeof DbExecuteQueryRequestSchema>;
+
+export const DbExecuteQueryRowsResultSchema = z.object({
+  kind: z.literal("rows"),
+  columns: z.array(z.string()),
+  rows: z.array(z.record(z.unknown())),
+  sql: z.string(),
+  rowCount: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+
+export type DbExecuteQueryRowsResult = z.infer<typeof DbExecuteQueryRowsResultSchema>;
+
+export const DbExecuteQueryCommandResultSchema = z.object({
+  kind: z.literal("command"),
+  sql: z.string(),
+  rowCount: z.number().int().nonnegative(),
+  commandTag: z.string(),
+});
+
+export type DbExecuteQueryCommandResult = z.infer<typeof DbExecuteQueryCommandResultSchema>;
+
+export const DbExecuteQueryResultSchema = z.discriminatedUnion("kind", [
+  DbExecuteQueryRowsResultSchema,
+  DbExecuteQueryCommandResultSchema,
+]);
+
+export type DbExecuteQueryResult = z.infer<typeof DbExecuteQueryResultSchema>;
+
 export const IpcChannelSchema = z.enum([
   "app:health",
   "db:testConnection",
   "db:browse",
   "db:easyQuery",
+  "db:executeQuery",
   "connections:list",
   "connections:create",
   "connections:update",

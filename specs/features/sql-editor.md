@@ -1,6 +1,6 @@
 # Feature: SQL Editor
 
-**Status:** Draft
+**Status:** In Progress
 
 ---
 
@@ -88,19 +88,19 @@ Easy Query covers table previews only. Developers need to run custom `SELECT`, `
 
 ## Acceptance criteria
 
-- [ ] `SQL Editor` appears in sidebar; locked until connection selected
-- [ ] Monaco editor renders with SQL syntax highlighting
-- [ ] `Cmd/Ctrl+Enter` and Run button both trigger execution
-- [ ] `db:executeQuery` in `allowedIpcChannels` and `IpcChannelSchema`
-- [ ] Request validated with `DbExecuteQueryRequestSchema` (`sql: string`, 1–102400 chars)
-- [ ] Response validated with discriminated union `DbExecuteQueryResultSchema` (`kind: "rows" | "command"`)
-- [ ] `SELECT` results capped at 500 rows; `truncated: true` when capped
-- [ ] `INSERT` / `UPDATE` / `DELETE` return `kind: "command"` with `rowCount` and `commandTag`
-- [ ] DDL and multi-statement input rejected before DB execution
-- [ ] `columns` derived from `result.fields`, not first row keys
-- [ ] DB client always closed in `finally` block
-- [ ] At least one unit test covers statement guard logic
-- [ ] At least one unit test covers `DbExecuteQueryResultSchema` parsing for both kinds
+- [x] `SQL Editor` appears in sidebar; locked until connection selected
+- [x] Monaco editor renders with SQL syntax highlighting
+- [x] `Cmd/Ctrl+Enter` and Run button both trigger execution
+- [x] `db:executeQuery` in `allowedIpcChannels` and `IpcChannelSchema`
+- [x] Request validated with `DbExecuteQueryRequestSchema` (`sql: string`, 1–102400 chars)
+- [x] Response validated with discriminated union `DbExecuteQueryResultSchema` (`kind: "rows" | "command"`)
+- [x] `SELECT` results capped at 500 rows; `truncated: true` when capped
+- [x] `INSERT` / `UPDATE` / `DELETE` return `kind: "command"` with `rowCount` and `commandTag`
+- [x] DDL and multi-statement input rejected before DB execution
+- [x] `columns` derived from `result.fields`, not first row keys
+- [x] DB client always closed in `finally` block
+- [x] At least one unit test covers statement guard logic
+- [x] At least one unit test covers `DbExecuteQueryResultSchema` parsing for both kinds
 
 ## Examples
 
@@ -145,8 +145,7 @@ await window.dbBrowser.db.executeQuery(config, {
 
 ## Open questions
 
-- Should `SELECT` without `LIMIT` show a warning in the UI before running, or silently enforce the 500-row cap server-side only?
-- Should semicolons inside string literals count toward multi-statement detection, or is a simple `;`-split guard sufficient for v1?
+None.
 
 ## Resolved decisions
 
@@ -158,6 +157,8 @@ await window.dbBrowser.db.executeQuery(config, {
 | Multi-statement | Reject — one statement per execution | 2026-07 |
 | SELECT row cap | 500 rows (matches Easy Query max) | 2026-07 |
 | Result shape | Discriminated union: `kind: "rows"` or `kind: "command"` | 2026-07 |
+| `SELECT` without `LIMIT` | UI warning before run; server still enforces 500-row cap | 2026-07 |
+| Multi-statement detection | String-aware semicolon guard (quotes, dollar-quotes, comments) | 2026-07 |
 
 ## Implementation notes
 

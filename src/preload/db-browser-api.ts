@@ -5,6 +5,8 @@ import type {
   DbConnectionTestResult,
   DbEasyQueryRequest,
   DbEasyQueryResult,
+  DbExecuteQueryRequest,
+  DbExecuteQueryResult,
   SavedConnection,
 } from "../shared/contracts/app";
 
@@ -19,6 +21,10 @@ export interface DbBrowserApi {
       config: DbConnectionConfig,
       request: DbEasyQueryRequest,
     ) => Promise<DbEasyQueryResult>;
+    executeQuery: (
+      config: DbConnectionConfig,
+      request: DbExecuteQueryRequest,
+    ) => Promise<DbExecuteQueryResult>;
   };
   connections: {
     list: () => Promise<SavedConnection[]>;
