@@ -21,16 +21,19 @@ import type {
   DbBrowseResult,
   DbConnectionConfig,
   DbEasyQueryResult,
+  DbRawQueryResult,
   DbTable,
   SavedConnection,
 } from "../../../shared/contracts/app";
 import { cn } from "../../lib/utils";
 
-type WorkspaceView = "Connections" | "Explorer" | "Easy Query" | "History";
+type WorkspaceView = "Connections" | "Explorer" | "Easy Query" | "Raw Query" | "History";
 type ConnectionFeedback = {
   tone: "success" | "warning";
   message: string;
 };
+
+const rawQueryDefaultRows = 50;
 
 const defaultProfile: DbConnectionConfig = {
   name: "Local Postgres",
@@ -46,6 +49,7 @@ const sidebarItems = [
   { label: "Connections", icon: Database },
   { label: "Explorer", icon: FolderTree },
   { label: "Easy Query", icon: Play },
+  { label: "Raw Query", icon: Terminal },
   { label: "History", icon: FileClock },
 ] satisfies Array<{ label: WorkspaceView; icon: typeof Database }>;
 
@@ -58,7 +62,7 @@ const workspaceCopy: Record<
     description: "Create and select a PostgreSQL connection before browsing or querying.",
     panelTitle: "Saved connections",
     panelBody: "No connections yet",
-    resultBody: "Select a connection to unlock Explorer, Easy Query, and History.",
+    resultBody: "Select a connection to unlock Explorer, Easy Query, Raw Query, and History.",
   },
   Explorer: {
     title: "Schema explorer",
@@ -73,6 +77,13 @@ const workspaceCopy: Record<
     panelTitle: "Table preview builder",
     panelBody: "Select a table",
     resultBody: "Query results appear here after you run a preview.",
+  },
+  "Raw Query": {
+    title: "Raw Query",
+    description: "Run SQL directly against the active connection.",
+    panelTitle: "SQL editor",
+    panelBody: "Write SQL",
+    resultBody: "Raw query results appear here after you run SQL.",
   },
   History: {
     title: "Query history",
@@ -105,6 +116,10 @@ export function AppShell(): JSX.Element {
   const [easyQueryError, setEasyQueryError] = useState<string | null>(null);
   const [isRunningEasyQuery, setIsRunningEasyQuery] = useState(false);
   const [isEasyQueryBuilderCollapsed, setIsEasyQueryBuilderCollapsed] = useState(false);
+  const [rawQuerySql, setRawQuerySql] = useState("select *\nfrom public.users\nlimit 50;");
+  const [rawQueryResult, setRawQueryResult] = useState<DbRawQueryResult | null>(null);
+  const [rawQueryError, setRawQueryError] = useState<string | null>(null);
+  const [isRunningRawQuery, setIsRunningRawQuery] = useState(false);
 
   const activeCopy = workspaceCopy[activeView];
   const profileSummary = (profile: DbConnectionConfig): string =>
@@ -130,6 +145,9 @@ export function AppShell(): JSX.Element {
   const easyQueryStartIndex = (clampedEasyQueryPage - 1) * easyQueryPageSize;
   const easyQueryEndIndex = Math.min(easyQueryStartIndex + easyQueryPageSize, easyQueryTotalRows);
   const paginatedEasyQueryRows = easyQueryRows.slice(easyQueryStartIndex, easyQueryEndIndex);
+  const rawQueryRowCount = rawQueryResult
+    ? rawQueryResult.statements.reduce((total, statement) => total + statement.rows.length, 0)
+    : 0;
 
   useEffect(() => {
     setBridgeReady(typeof window.dbBrowser !== "undefined");
@@ -369,6 +387,33 @@ export function AppShell(): JSX.Element {
     }
   };
 
+  const runRawQuery = async (): Promise<void> => {
+    const sql = rawQuerySql.trim();
+
+    if (!connectedProfile) {
+      setRawQueryError("Connect a profile before running a raw query.");
+      return;
+    }
+
+    if (!sql) {
+      setRawQueryError("Enter SQL before running a raw query.");
+      return;
+    }
+
+    setIsRunningRawQuery(true);
+    setRawQueryError(null);
+
+    try {
+      const result = await window.dbBrowser.db.rawQuery(connectedProfile, { sql });
+      setRawQueryResult(result);
+    } catch (error) {
+      setRawQueryResult(null);
+      setRawQueryError(errorMessageFrom(error));
+    } finally {
+      setIsRunningRawQuery(false);
+    }
+  };
+
   return (
     <div className="grid min-h-screen grid-cols-[280px_1fr] bg-background text-foreground">
       <aside className="border-r border-border bg-white">
@@ -449,7 +494,9 @@ export function AppShell(): JSX.Element {
                 ? isEasyQueryBuilderCollapsed
                   ? "grid-rows-[96px_minmax(0,1fr)]"
                   : "grid-rows-[minmax(0,40%)_minmax(0,1fr)]"
-                : "grid-rows-[minmax(280px,1fr)_220px]",
+                : activeView === "Raw Query"
+                  ? "grid-rows-[minmax(220px,38%)_minmax(0,1fr)]"
+                  : "grid-rows-[minmax(280px,1fr)_220px]",
           )}
         >
           <div
@@ -461,7 +508,9 @@ export function AppShell(): JSX.Element {
             <div
               className={cn(
                 "flex h-full flex-col overflow-hidden rounded-md border border-border bg-white",
-                activeView === "Easy Query" ? "min-h-0" : "min-h-[280px]",
+                activeView === "Easy Query" || activeView === "Raw Query"
+                  ? "min-h-0"
+                  : "min-h-[280px]",
               )}
             >
               <div className="flex h-11 items-center gap-2 border-b border-border px-4">
@@ -494,6 +543,11 @@ export function AppShell(): JSX.Element {
                         </p>
                       ) : null}
                     </div>
+                  </>
+                ) : activeView === "Raw Query" ? (
+                  <>
+                    <Terminal className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <span className="text-sm font-medium">SQL editor</span>
                   </>
                 ) : (
                   <>
@@ -794,6 +848,55 @@ export function AppShell(): JSX.Element {
                     </div>
                   ) : null}
                 </div>
+              ) : activeView === "Raw Query" ? (
+                <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-4 lg:grid-cols-[1fr_240px]">
+                  <label className="flex min-h-0 flex-col space-y-2">
+                    <span className="text-xs font-medium text-muted-foreground">SQL</span>
+                    <textarea
+                      value={rawQuerySql}
+                      onChange={(event) => {
+                        setRawQuerySql(event.target.value);
+                        setRawQueryError(null);
+                      }}
+                      spellCheck={false}
+                      className="min-h-40 flex-1 resize-none rounded-sm border border-border bg-white p-3 font-mono text-sm leading-6 outline-none focus:border-primary"
+                    />
+                  </label>
+
+                  <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-muted/30 p-3">
+                    <div>
+                      <p className="text-xs font-medium uppercase text-muted-foreground">
+                        Execution
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Runs the SQL as entered against {connectedProfile?.name ?? "the selected connection"}.
+                      </p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Result tables display {rawQueryDefaultRows} rows by default.
+                      </p>
+                      {!connectedProfile ? (
+                        <p className="mt-3 text-xs text-amber-700">
+                          Connect a profile before running a raw query.
+                        </p>
+                      ) : null}
+                      {rawQueryError ? (
+                        <p className="mt-3 text-xs text-amber-700">{rawQueryError}</p>
+                      ) : null}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!connectedProfile || isRunningRawQuery}
+                      onClick={() => {
+                        void runRawQuery();
+                      }}
+                      className="flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Play className="size-4" aria-hidden="true" />
+                      {isRunningRawQuery ? "Running" : "Run SQL"}
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-center">
                   <div>
@@ -817,20 +920,31 @@ export function AppShell(): JSX.Element {
             <div
               className={cn(
                 "min-w-0 p-5",
-                activeView === "Easy Query" ? "bg-surface" : "bg-white",
+                activeView === "Easy Query" || activeView === "Raw Query" ? "bg-surface" : "bg-white",
               )}
             >
               <div
                 className={cn(
                   "flex h-full min-h-0 min-w-0 flex-col rounded-md border bg-white",
-                  activeView === "Easy Query" ? "border-primary/40 shadow-sm" : "border-border",
+                  activeView === "Easy Query" || activeView === "Raw Query"
+                    ? "border-primary/40 shadow-sm"
+                    : "border-border",
                 )}
               >
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-4 text-sm font-medium">
-                  <span>{activeView === "Easy Query" ? "Query results" : "Results"}</span>
+                  <span>
+                    {activeView === "Easy Query" || activeView === "Raw Query"
+                      ? "Query results"
+                      : "Results"}
+                  </span>
                   {activeView === "Easy Query" && easyQueryResult ? (
                     <span className="font-mono text-xs font-normal text-muted-foreground">
                       {easyQueryTotalRows} rows
+                    </span>
+                  ) : null}
+                  {activeView === "Raw Query" && rawQueryResult ? (
+                    <span className="font-mono text-xs font-normal text-muted-foreground">
+                      {rawQueryResult.statements.length} statements · {rawQueryRowCount} rows
                     </span>
                   ) : null}
                 </div>
@@ -869,10 +983,86 @@ export function AppShell(): JSX.Element {
                         })}
                       </tbody>
                     </table>
+                  ) : activeView === "Raw Query" && rawQueryResult ? (
+                    <div className="space-y-4 p-4">
+                      {rawQueryResult.statements.map((statement, statementIndex) => {
+                        const displayedRows = statement.rows.slice(0, rawQueryDefaultRows);
+                        const hasRows = statement.columns.length > 0;
+
+                        return (
+                          <section
+                            key={`${statement.command}.${statementIndex}`}
+                            className="overflow-hidden rounded-md border border-border"
+                          >
+                            <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-3 py-2 text-xs">
+                              <span className="font-medium">
+                                Statement {statementIndex + 1} · {statement.command || "Complete"}
+                              </span>
+                              <span className="font-mono text-muted-foreground">
+                                {statement.rowCount ?? statement.rows.length} affected ·{" "}
+                                {statement.rows.length} rows
+                              </span>
+                            </div>
+                            {hasRows ? (
+                              <div className="overflow-auto">
+                                <table className="w-max min-w-full border-collapse text-left text-xs">
+                                  <thead className="bg-muted/70">
+                                    <tr>
+                                      {statement.columns.map((column) => (
+                                        <th
+                                          key={`${statementIndex}.${column}`}
+                                          className="min-w-40 whitespace-nowrap border-b border-r border-border px-3 py-2 font-semibold"
+                                        >
+                                          {column}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {displayedRows.map((row, rowIndex) => (
+                                      <tr key={rowIndex} className="odd:bg-white even:bg-muted/30">
+                                        {statement.columns.map((column) => (
+                                          <td
+                                            key={`${statementIndex}.${rowIndex}.${column}`}
+                                            className="min-w-40 max-w-[320px] truncate whitespace-nowrap border-b border-r border-border px-3 py-2"
+                                            title={formatCellValue(row[column])}
+                                          >
+                                            {formatCellValue(row[column])}
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                {statement.rows.length > rawQueryDefaultRows ? (
+                                  <p className="border-t border-border bg-white px-3 py-2 text-xs text-muted-foreground">
+                                    Showing {rawQueryDefaultRows} of {statement.rows.length} rows by default.
+                                  </p>
+                                ) : null}
+                                {statement.rows.length === 0 ? (
+                                  <p className="bg-white px-3 py-3 text-sm text-muted-foreground">
+                                    Query completed with columns and no rows.
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <p className="bg-white px-3 py-3 text-sm text-muted-foreground">
+                                {statement.command || "Statement completed"}
+                                {typeof statement.rowCount === "number"
+                                  ? ` · ${statement.rowCount} rows affected`
+                                  : ""}
+                              </p>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">
                       {activeView === "Easy Query" && easyQueryResult?.sql
                         ? easyQueryResult.sql
+                        : activeView === "Raw Query" && rawQueryResult?.sql
+                          ? rawQueryResult.sql
                         : activeCopy.resultBody}
                     </div>
                   )}

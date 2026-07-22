@@ -7,6 +7,8 @@ import {
   DbConnectionTestResultSchema,
   DbEasyQueryRequestSchema,
   DbEasyQueryResultSchema,
+  DbRawQueryRequestSchema,
+  DbRawQueryResultSchema,
   SavedConnectionSchema,
   SavedConnectionsSchema,
   UpdateConnectionRequestSchema,
@@ -84,6 +86,23 @@ export function registerIpcHandlers(
     const result = await dbService.easyQuery(config, request);
 
     return DbEasyQueryResultSchema.parse(result);
+  });
+
+  ipcMain.handle("db:rawQuery", async (event, rawConfig: unknown, rawRequest: unknown) => {
+    if (!allowed.has("db:rawQuery")) {
+      throw new Error("IPC channel is not allowed.");
+    }
+
+    logger.info("IPC request handled", {
+      channel: "db:rawQuery",
+      frameUrl: event.senderFrame.url,
+    });
+
+    const config = DbConnectionConfigSchema.parse(rawConfig);
+    const request = DbRawQueryRequestSchema.parse(rawRequest);
+    const result = await dbService.rawQuery(config, request);
+
+    return DbRawQueryResultSchema.parse(result);
   });
 
   ipcMain.handle("connections:list", (event) => {

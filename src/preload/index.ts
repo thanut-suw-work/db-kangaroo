@@ -22,6 +22,10 @@ const api: DbBrowserApi = {
       ipcRenderer.invoke("db:easyQuery", config, request) as Promise<
         Awaited<ReturnType<DbBrowserApi["db"]["easyQuery"]>>
       >,
+    rawQuery: (config, request) =>
+      ipcRenderer.invoke("db:rawQuery", config, request) as Promise<
+        Awaited<ReturnType<DbBrowserApi["db"]["rawQuery"]>>
+      >,
   },
   connections: {
     list: () =>

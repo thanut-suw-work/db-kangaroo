@@ -95,11 +95,34 @@ export const DbEasyQueryResultSchema = z.object({
 
 export type DbEasyQueryResult = z.infer<typeof DbEasyQueryResultSchema>;
 
+export const DbRawQueryRequestSchema = z.object({
+  sql: z.string().refine((value) => value.trim().length > 0, "SQL is required."),
+});
+
+export type DbRawQueryRequest = z.infer<typeof DbRawQueryRequestSchema>;
+
+export const DbRawQueryStatementResultSchema = z.object({
+  columns: z.array(z.string()),
+  rows: z.array(z.record(z.unknown())),
+  command: z.string(),
+  rowCount: z.number().int().nullable(),
+});
+
+export type DbRawQueryStatementResult = z.infer<typeof DbRawQueryStatementResultSchema>;
+
+export const DbRawQueryResultSchema = z.object({
+  sql: z.string(),
+  statements: z.array(DbRawQueryStatementResultSchema),
+});
+
+export type DbRawQueryResult = z.infer<typeof DbRawQueryResultSchema>;
+
 export const IpcChannelSchema = z.enum([
   "app:health",
   "db:testConnection",
   "db:browse",
   "db:easyQuery",
+  "db:rawQuery",
   "connections:list",
   "connections:create",
   "connections:update",

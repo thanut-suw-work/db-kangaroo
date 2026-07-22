@@ -1,4 +1,4 @@
-import { Client, type ClientConfig } from "pg";
+import { Client, type ClientConfig, type QueryResult } from "pg";
 
 import type {
   DbBrowseResult,
@@ -7,6 +7,9 @@ import type {
   DbConnectionTestResult,
   DbEasyQueryRequest,
   DbEasyQueryResult,
+  DbRawQueryRequest,
+  DbRawQueryResult,
+  DbRawQueryStatementResult,
   DbTable,
 } from "../../shared/contracts/app";
 
@@ -130,6 +133,35 @@ export class DbService {
         columns: result.fields.map((field) => field.name),
         rows: result.rows,
         sql: `select * from ${this.quoteIdentifier(request.schema)}.${this.quoteIdentifier(request.table)} limit ${request.limit}`,
+      };
+    } finally {
+      await client.end();
+    }
+  }
+
+  public async rawQuery(
+    config: DbConnectionConfig,
+    request: DbRawQueryRequest,
+  ): Promise<DbRawQueryResult> {
+    const client = this.createClient(config);
+
+    try {
+      await client.connect();
+      const result = await client.query<Record<string, unknown>>(request.sql);
+      const results = (
+        Array.isArray(result) ? result : [result]
+      ) as Array<QueryResult<Record<string, unknown>>>;
+
+      return {
+        sql: request.sql,
+        statements: results.map(
+          (statementResult): DbRawQueryStatementResult => ({
+            columns: statementResult.fields.map((field) => field.name),
+            rows: statementResult.rows,
+            command: statementResult.command,
+            rowCount: statementResult.rowCount,
+          }),
+        ),
       };
     } finally {
       await client.end();
